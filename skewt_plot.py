@@ -120,13 +120,13 @@ _DARK: dict = dict(
     border    = "#3a3a3a",
     text      = "#ededed",
     subtext   = "#a1a1a1",
-    grid      = "#5a5a5a",
+    grid      = "#949494",
     temp      = "#ff6b70",
     dew       = "#5cb3e6",
     parcel    = "#f2bd4b",
-    dry_adi   = "#bfa88f",
-    moist_adi = "#86bdb7",
-    mix_line  = "#a79fd0",
+    dry_adi   = "#ecd2b4",
+    moist_adi = "#a5ebe3",
+    mix_line  = "#cfc6ff",
     cape_fill = "#ff6b70",
     cin_fill  = "#7d8fa3",
     lcl_c     = "#f2bd4b",
@@ -143,9 +143,9 @@ _LIGHT: dict = dict(
     temp      = "#d63d4a",
     dew       = "#2674a8",
     parcel    = "#d98e04",
-    dry_adi   = "#c9b8a6",
-    moist_adi = "#9dbfbb",
-    mix_line  = "#b9b4d3",
+    dry_adi   = "#d4c6b8",
+    moist_adi = "#b1ccc9",
+    mix_line  = "#c7c3dc",
     cape_fill = "#d63d4a",
     cin_fill  = "#8fa3b8",
     lcl_c     = "#d98e04",
@@ -314,12 +314,13 @@ def _draw_one(params: dict, date_str: str, C: dict, save_path: Path) -> None:
         ax.axhline(pres, lw=0.5, color=C["grid"], zorder=0)
 
     # 건조 단열선, 습윤 단열선, 포화 혼합비선
+    # alpha를 안 적으면 기본값 0.5라 흐리게 나옴
     skew.plot_dry_adiabats(
-        colors=C["dry_adi"],   linewidth=0.5, linestyle="-", alpha=0.8)
+        colors=C["dry_adi"],   linewidth=0.5, linestyle="-", alpha=1)
     skew.plot_moist_adiabats(
-        colors=C["moist_adi"], linewidth=0.5, linestyle=(0, (6, 2)), alpha=0.8)
+        colors=C["moist_adi"], linewidth=0.5, linestyle=(0, (6, 2)), alpha=1)
     skew.plot_mixing_lines(
-        colors=C["mix_line"],  linewidth=0.5, linestyle=(0, (2, 2)), alpha=0.8,
+        colors=C["mix_line"],  linewidth=0.5, linestyle=(0, (2, 2)), alpha=1,
         pressure=np.arange(100, 1051, 10) * units.hPa)
 
     # CAPE, CIN 영역 색칠
