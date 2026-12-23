@@ -128,6 +128,8 @@ section { padding: 32px 0; }
 .sec-head h2 { font-size: 20px; font-weight: 600; letter-spacing: -.03em; line-height: 1.3; }
 .sec-head .eyebrow { display: block; margin-bottom: 4px; }
 .sec-head .tools { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.sec-desc { margin-bottom: 16px; font-size: 14px; line-height: 1.7; color: var(--sub); word-break: keep-all; }
+.sec-desc b { font-weight: 500; color: var(--red); }
 
 .card {
   background: var(--surface);
@@ -400,6 +402,10 @@ footer .right { margin-left: auto; }
         <button class="btn btn-secondary" onclick="downloadTable('txt')" aria-label="TXT 다운로드"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v9M4 7.5 8 11.5l4-4M3 14h10"/></svg>TXT</button>
       </div>
     </div>
+    <p class="sec-desc">
+      관측 레벨은 풍선에 매단 라디오존데가 올라가면서 값을 기록한 각각의 높이입니다. 표의 한 줄이 레벨 하나이고, 아래로 내려갈수록 기압이 낮은 높은 하늘입니다.<br>
+      <b>빨간색</b>은 850, 500 hPa처럼 어디서나 공통으로 관측하는 표준 등압면이고, -는 그 높이에서 기록된 값이 없다는 뜻입니다.
+    </p>
     <div class="card">
       <div class="table-wrap">
         <table>
