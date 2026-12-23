@@ -2,7 +2,9 @@ name: Daily Skew-T Log-P Update
 
 on:
   schedule:
-    - cron: '0 0 * * *'   # UTC 00:00 = KST 09:00
+    # 정각은 실행이 많이 밀려서 17분으로
+    - cron: '17 4 * * *'    # UTC 04:17 = KST 13:17 (09시 관측)
+    - cron: '17 15 * * *'   # UTC 15:17 = KST 00:17 (21시 관측)
   workflow_dispatch:
 
 permissions:

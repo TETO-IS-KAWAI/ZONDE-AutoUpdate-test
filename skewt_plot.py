@@ -5,7 +5,7 @@ GitHub Actions에서 매일 실행되며 docs/ 에 PNG(다크/라이트)와 meta
 README의 자동 갱신 구간을 바꾼다.
 """
 
-import codecs, json, os, re, shutil, sys, urllib.parse, warnings
+import codecs, json, os, re, shutil, sys, tempfile, time, urllib.parse, warnings
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -60,6 +60,7 @@ OUTPUT_DIR      = Path("docs")
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 RAW_PATH        = OUTPUT_DIR / "original.txt"
+TMP_PATH        = Path(tempfile.gettempdir()) / "zonde_raw.txt"
 PLOT_DARK_PATH  = OUTPUT_DIR / "skewt_dark.png"
 PLOT_LIGHT_PATH = OUTPUT_DIR / "skewt_light.png"
 PLOT_LATEST     = OUTPUT_DIR / "skewt_latest.png"
@@ -69,6 +70,8 @@ KST       = timezone(timedelta(hours=9))
 NOW       = datetime.now(KST)
 DATE_STR  = NOW.strftime("%Y년 %m월 %d일 %H:%M KST")
 FILE_DATE = NOW.strftime("%Y%m%d")
+
+MIN_LEVELS = 5   # 관측 레벨이 이보다 적으면 그리지 않음
 
 # 한글 폰트
 # Noto Sans CJK (SIL OFL 1.1)
@@ -155,25 +158,44 @@ _LIGHT: dict = dict(
 
 # 2. 데이터 수집
 
-def download_raw(url: str, path: Path) -> None:
+def download_raw(url: str, path: Path, tries: int = 3, wait: int = 60) -> bool:
+    """자료를 받아 저장. 서버가 끝까지 응답하지 않으면 False."""
     print(f"[get] 다운로드: {_mask_url(url)}")
     session = requests.Session()
     session.max_redirects = 5
-    try:
-        resp = session.get(url, timeout=30, allow_redirects=True)
-        resp.raise_for_status()
-    except requests.exceptions.Timeout:
-        print("[error] 타임아웃"); sys.exit(1)
-    except requests.exceptions.SSLError as e:
-        print(f"[error] SSL 오류: {e}"); sys.exit(1)
-    except requests.exceptions.HTTPError as e:
-        print(f"[error] HTTP 오류: {e}"); sys.exit(1)
 
-    if "html" in resp.headers.get("Content-Type", "").lower():
-        print("[error] HTML 응답을 받음. API URL과 키를 확인할 것"); sys.exit(1)
+    for i in range(1, tries + 1):
+        if i > 1:
+            time.sleep(wait)
+        try:
+            resp = session.get(url, timeout=60, allow_redirects=True)
+        except requests.exceptions.SSLError:
+            print("[error] SSL 오류"); sys.exit(1)
+        except (requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError) as e:
+            print(f"[warn] 응답 없음 ({i}/{tries}): {type(e).__name__}")
+            continue
 
-    path.write_bytes(resp.content)
-    print(f"[ok] 다운로드 완료: {len(resp.content):,} bytes")
+        # 5xx는 서버 문제라 다시 시도, 4xx는 URL이나 키 문제라 바로 종료
+        if resp.status_code >= 500:
+            print(f"[warn] 서버 오류 ({i}/{tries}): {resp.status_code}")
+            continue
+        if resp.status_code >= 400:
+            print(f"[error] HTTP 오류: {resp.status_code}"); sys.exit(1)
+        if "html" in resp.headers.get("Content-Type", "").lower():
+            print("[error] HTML 응답을 받음. API URL과 키를 확인할 것"); sys.exit(1)
+
+        path.write_bytes(resp.content)
+        print(f"[ok] 다운로드 완료: {len(resp.content):,} bytes")
+        return True
+
+    return False
+
+
+def skip(reason: str) -> None:
+    """기존 그림을 그대로 두고 정상 종료"""
+    print(f"[skip] {reason}, 이번 갱신은 건너뜀")
+    sys.exit(0)
 
 
 def recode(path: Path, src: str = "euc-kr", dst: str = "utf-8") -> None:
@@ -402,7 +424,14 @@ def draw_both(params: dict, date_str: str) -> None:
 
 # 6. 메타데이터 JSON
 
-def save_meta(df: pd.DataFrame, params: dict) -> None:
+def last_obs_time() -> str | None:
+    """마지막으로 그린 자료의 관측 시각"""
+    if not META_PATH.exists():
+        return None
+    return json.loads(META_PATH.read_text(encoding="utf-8")).get("obs_time")
+
+
+def save_meta(df: pd.DataFrame, params: dict, obs_time: str) -> None:
     def _pv(pair, i):
         if pair is None:
             return None
@@ -418,6 +447,7 @@ def save_meta(df: pd.DataFrame, params: dict) -> None:
     meta = {
         "generated" : DATE_STR,
         "file_date" : FILE_DATE,
+        "obs_time"  : obs_time,
         "cape"      : round(float(params["cape"].magnitude), 1),
         "cin"       : round(float(params["cin"].magnitude),  1),
         "lcl_p"     : _pv(params["lcl"], 0), "lcl_t": _pv(params["lcl"], 1),
@@ -484,9 +514,24 @@ def main():
     sep = "=" * 56
     print(f"\n{sep}\n  Skew-T Log-P 단열선도 자동 생성\n  {DATE_STR}\n{sep}\n")
 
-    download_raw(API_URL, RAW_PATH)
-    recode(RAW_PATH)
-    df     = load_data(RAW_PATH)
+    # 임시 파일로 먼저 받아서 확인
+    if not download_raw(API_URL, TMP_PATH):
+        skip("기상청 서버 응답 없음")
+    recode(TMP_PATH)
+    try:
+        df = load_data(TMP_PATH)
+    except Exception as e:
+        skip(f"자료를 읽지 못함 ({type(e).__name__})")
+    if len(df) < MIN_LEVELS:
+        skip(f"관측 레벨 부족 ({len(df)}개)")
+
+    obs_time = str(df["YYMMDDHHMI"].iloc[0])   # UTC
+    if obs_time == last_obs_time():
+        skip(f"이미 그린 자료 ({obs_time} UTC)")
+    print(f"[ok] 관측 시각: {obs_time} UTC")
+
+    # 문제없는 자료만 docs/ 에 반영
+    shutil.copyfile(TMP_PATH, RAW_PATH)
     params = compute(df)
 
     print(f"\n  CAPE  = {params['cape'].magnitude:.1f} J/kg")
@@ -507,7 +552,7 @@ def main():
     print()
 
     draw_both(params, DATE_STR)
-    save_meta(df, params)
+    save_meta(df, params, obs_time)
     update_readme(params)
 
     print(f"\n{sep}\n  완료!\n{sep}\n")

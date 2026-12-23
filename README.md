@@ -15,7 +15,7 @@
    Settings > Pages 에서 Source를 `Deploy from a branch`, 브랜치는 `main`, 폴더는 `/docs` 로 지정합니다.
 
 3. 실행
-   매일 09:00 KST에 자동으로 돌아갑니다. 바로 돌려보려면 Actions 탭에서 Run workflow를 누르면 됩니다.
+   매일 13:17, 00:17 KST에 자동으로 돌아갑니다. 새 관측 자료가 없거나 기상청 서버가 응답하지 않으면 그 회차는 건너뜁니다. 바로 돌려보려면 Actions 탭에서 Run workflow를 누르면 됩니다.
 
 ## 구성
 
