@@ -1,8 +1,8 @@
 """
-기상청 API 허브 라디오존데 자료로 Skew-T Log-P 단열선도를 만든다.
+기상청 API 허브의 라디오존데 자료로 Skew-T Log-P 단열선도를 그리는 코드
 
-GitHub Actions에서 매일 실행되며 docs/ 에 PNG(다크/라이트)와 meta.json을 저장하고
-README의 자동 갱신 구간을 바꾼다.
+GitHub Actions에서 매일 실행
+결과는 docs/ 에 저장하고 README의 최신 단열선도도 같이 바꿈
 """
 
 import codecs, json, os, re, shutil, sys, tempfile, time, urllib.parse, warnings
@@ -24,7 +24,8 @@ from metpy.plots import SkewT
 from metpy.units import units
 
 
-# 0. 보안 유틸
+# 0. URL 확인
+# 기상청 주소가 맞는지 보고, 로그에 API KEY가 나오지 않게 가리는 부분
 
 def _validate_api_url(url: str) -> str:
     if not url:
@@ -53,6 +54,7 @@ def _mask_url(url: str) -> str:
 
 
 # 1. 설정
+# API URL은 GitHub Secret에 저장한 값을 사용
 
 API_URL = _validate_api_url(os.environ.get("KMA_API_URL", "").strip())
 
@@ -71,10 +73,10 @@ NOW       = datetime.now(KST)
 DATE_STR  = NOW.strftime("%Y년 %m월 %d일 %H:%M KST")
 FILE_DATE = NOW.strftime("%Y%m%d")
 
-MIN_LEVELS = 5   # 관측 레벨이 이보다 적으면 그리지 않음
+MIN_LEVELS = 5   # 관측 레벨이 이것보다 적으면 그리지 않음
 
-# 한글 폰트
-# Noto Sans CJK (SIL OFL 1.1)
+# 한글 폰트 (Noto Sans CJK, SIL OFL 1.1)
+# 위에서부터 찾아서 처음 나오는 폰트 사용
 _FONT_CANDIDATES = [
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc",
@@ -88,7 +90,7 @@ _FONT_CANDIDATES = [
 _FONT_PATH = next((p for p in _FONT_CANDIDATES if Path(p).exists()), None)
 
 if _FONT_PATH:
-    # addfont()로 바로 등록해야 Actions에서 폰트 캐시 갱신 없이 잡힌다
+    # 직접 등록해야 Actions에서도 폰트를 찾을 수 있음
     fm.fontManager.addfont(_FONT_PATH)
     _KO_FP = fm.FontProperties(fname=_FONT_PATH)
     _font_name = _KO_FP.get_name()
@@ -102,7 +104,7 @@ else:
 
 
 def kfont(size: float = 10, bold: bool = False) -> fm.FontProperties:
-    """한글 FontProperties 반환. 폰트 없으면 기본 폰트."""
+    """한글 폰트 설정, 없으면 기본 폰트 사용"""
     if _KO_FP is None:
         fp = fm.FontProperties(size=size)
     else:
@@ -112,7 +114,7 @@ def kfont(size: float = 10, bold: bool = False) -> fm.FontProperties:
     return fp
 
 
-# 테마 팔레트
+# 다크 / 라이트 색상
 _DARK: dict = dict(
     bg        = "#0a0a0a",
     surface   = "#141414",
@@ -157,9 +159,10 @@ _LIGHT: dict = dict(
 
 
 # 2. 데이터 수집
+# API에서 자료를 받아 저장하는 부분
 
 def download_raw(url: str, path: Path, tries: int = 3, wait: int = 60) -> bool:
-    """자료를 받아 저장. 서버가 끝까지 응답하지 않으면 False."""
+    """자료 다운로드, 3번 다 응답이 없으면 False"""
     print(f"[get] 다운로드: {_mask_url(url)}")
     session = requests.Session()
     session.max_redirects = 5
@@ -176,7 +179,7 @@ def download_raw(url: str, path: Path, tries: int = 3, wait: int = 60) -> bool:
             print(f"[warn] 응답 없음 ({i}/{tries}): {type(e).__name__}")
             continue
 
-        # 5xx는 서버 문제라 다시 시도, 4xx는 URL이나 키 문제라 바로 종료
+        # 5xx는 서버 문제라 다시 시도, 4xx는 URL이나 KEY 문제라 바로 종료
         if resp.status_code >= 500:
             print(f"[warn] 서버 오류 ({i}/{tries}): {resp.status_code}")
             continue
@@ -193,7 +196,7 @@ def download_raw(url: str, path: Path, tries: int = 3, wait: int = 60) -> bool:
 
 
 def skip(reason: str) -> None:
-    """기존 그림을 그대로 두고 정상 종료"""
+    """이번 갱신은 건너뛰고 기존 그림 유지 (실패 알림 안 감)"""
     print(f"[skip] {reason}, 이번 갱신은 건너뜀")
     sys.exit(0)
 
@@ -206,7 +209,8 @@ def recode(path: Path, src: str = "euc-kr", dst: str = "utf-8") -> None:
     print(f"[ok] 인코딩 변환: {src} -> {dst}")
 
 
-# 3. 데이터 파싱
+# 3. 데이터 정리
+# 기압, 기온, 이슬점이 다 있는 레벨만 사용
 
 _COLS = ["YYMMDDHHMI", "STN", "PA", "GH", "TA", "TD", "WD", "WS", "FLAG"]
 
@@ -228,7 +232,8 @@ def load_data(path: Path) -> pd.DataFrame:
     return df
 
 
-# 4. 기상 파라미터 계산
+# 4. 지수 계산
+# CAPE, CIN, LCL, LFC, EL 등을 계산하는 부분, 계산이 안 되는 값은 None
 
 def _safe(fn, *args, **kw):
     try:
@@ -288,10 +293,10 @@ def compute(df: pd.DataFrame) -> dict:
     )
 
 
-# 5. 그래프 생성
+# 5. 단열선도 그리기
 
 def _draw_one(params: dict, date_str: str, C: dict, save_path: Path) -> None:
-    """단일 테마 Skew-T Log-P PNG 생성"""
+    """테마 하나로 단열선도를 그려서 저장"""
     p, t, td, prof = params["p"], params["t"], params["td"], params["prof"]
     lcl, lfc, el   = params["lcl"], params["lfc"], params["el"]
     cape = params["cape"].magnitude
@@ -310,7 +315,7 @@ def _draw_one(params: dict, date_str: str, C: dict, save_path: Path) -> None:
     for pres in [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100]:
         ax.axhline(pres, lw=0.6, color=C["grid"], zorder=0)
 
-    # 단열선 / 혼합비 선
+    # 건조 단열선, 습윤 단열선, 포화 혼합비선
     skew.plot_dry_adiabats(
         colors=C["dry_adi"],   linewidth=0.8, linestyle="--", alpha=0.45)
     skew.plot_moist_adiabats(
@@ -319,24 +324,24 @@ def _draw_one(params: dict, date_str: str, C: dict, save_path: Path) -> None:
         colors=C["mix_line"],  linewidth=0.65, linestyle=":", alpha=0.50,
         pressure=np.arange(100, 1051, 10) * units.hPa)
 
-    # CAPE / CIN 음영
+    # CAPE, CIN 영역 색칠
     skew.shade_cape(p, t, prof, facecolor=C["cape_fill"], alpha=0.25)
     skew.shade_cin (p, t, prof, facecolor=C["cin_fill"],  alpha=0.25)
 
-    # 메인 곡선
+    # 기온, 이슬점, 공기덩어리
     skew.plot(p, t,    C["temp"],   lw=2.2, label="Temp (T)",       zorder=4)
     skew.plot(p, td,   C["dew"],    lw=2.2, linestyle="dashed",
               label="Dew (Td)", zorder=4)
     skew.plot(p, prof, C["parcel"], lw=1.6, linestyle=(0, (4, 3)),
               label="Parcel", zorder=4)
 
-    # 관측 레벨 점 (skew.plot 으로 좌표 변환 자동 처리)
+    # 관측한 레벨에 점 찍기
     skew.plot(p, t,  C["temp"], linestyle="none",
               marker="o", markersize=4.5, alpha=0.80, zorder=5)
     skew.plot(p, td, C["dew"],  linestyle="none",
               marker="o", markersize=4.5, alpha=0.80, zorder=5)
 
-    # 특수 레벨 마커
+    # LCL, LFC, EL 표시
     def _mark(pair, color, marker, label):
         if pair is None:
             return
@@ -368,7 +373,7 @@ def _draw_one(params: dict, date_str: str, C: dict, save_path: Path) -> None:
         fontproperties=kfont(13, bold=True),
     )
 
-    # 정보 박스
+    # 왼쪽 아래 지수 표시
     def _fmt(pair):
         if pair is None:
             return "N/A"
@@ -396,7 +401,7 @@ def _draw_one(params: dict, date_str: str, C: dict, save_path: Path) -> None:
                   alpha=0.92, pad=6, boxstyle="round,pad=0.5"),
     )
 
-    # 범례 (중복 제거)
+    # 범례 (같은 이름은 한 번만)
     handles, labels = ax.get_legend_handles_labels()
     seen, h_out, l_out = set(), [], []
     for h, lb in zip(handles, labels):
@@ -422,10 +427,11 @@ def draw_both(params: dict, date_str: str) -> None:
     print(f"[ok] 하위 호환 복사: {PLOT_LATEST}")
 
 
-# 6. 메타데이터 JSON
+# 6. meta.json 저장
+# 웹페이지에서 사용할 값을 저장하는 부분
 
 def last_obs_time() -> str | None:
-    """마지막으로 그린 자료의 관측 시각"""
+    """마지막으로 그린 자료의 관측 시각 (UTC)"""
     if not META_PATH.exists():
         return None
     return json.loads(META_PATH.read_text(encoding="utf-8")).get("obs_time")
@@ -467,6 +473,7 @@ def save_meta(df: pd.DataFrame, params: dict, obs_time: str) -> None:
 
 
 # 7. README 갱신
+# SKEWT_AUTO_START ~ SKEWT_AUTO_END 사이만 바꿈
 
 def update_readme(params: dict) -> None:
     cape = params["cape"].magnitude
@@ -514,7 +521,7 @@ def main():
     sep = "=" * 56
     print(f"\n{sep}\n  Skew-T Log-P 단열선도 자동 생성\n  {DATE_STR}\n{sep}\n")
 
-    # 임시 파일로 먼저 받아서 확인
+    # 임시 파일로 먼저 받아서 쓸 수 있는 자료인지 확인
     if not download_raw(API_URL, TMP_PATH):
         skip("기상청 서버 응답 없음")
     recode(TMP_PATH)
@@ -530,7 +537,7 @@ def main():
         skip(f"이미 그린 자료 ({obs_time} UTC)")
     print(f"[ok] 관측 시각: {obs_time} UTC")
 
-    # 문제없는 자료만 docs/ 에 반영
+    # 문제 없으면 docs/ 에 저장
     shutil.copyfile(TMP_PATH, RAW_PATH)
     params = compute(df)
 
