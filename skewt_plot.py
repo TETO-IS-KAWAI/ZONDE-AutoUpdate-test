@@ -117,44 +117,40 @@ def kfont(size: float = 10, bold: bool = False) -> fm.FontProperties:
 # 다크 / 라이트 색상
 _DARK: dict = dict(
     bg        = "#0a0a0a",
-    surface   = "#141414",
-    border    = "#2e2e2e",
+    border    = "#3a3a3a",
     text      = "#ededed",
     subtext   = "#a1a1a1",
-    grid      = "#222222",
-    temp      = "#ff6b6b",
-    dew       = "#4fc3f7",
-    parcel    = "#ffd54f",
-    dry_adi   = "#66bb6a",
-    moist_adi = "#26a69a",
-    mix_line  = "#ffa726",
-    cape_fill = "#ff6b6b",
-    cin_fill  = "#8a8a8a",
-    lcl_c     = "#ffe082",
-    lfc_c     = "#a5d6a7",
-    el_c      = "#80deea",
-    box_bg    = "#141414",
+    grid      = "#5a5a5a",
+    temp      = "#ff6b70",
+    dew       = "#5cb3e6",
+    parcel    = "#f2bd4b",
+    dry_adi   = "#bfa88f",
+    moist_adi = "#86bdb7",
+    mix_line  = "#a79fd0",
+    cape_fill = "#ff6b70",
+    cin_fill  = "#7d8fa3",
+    lcl_c     = "#f2bd4b",
+    lfc_c     = "#7fcfa8",
+    el_c      = "#b79df0",
 )
 
 _LIGHT: dict = dict(
     bg        = "#ffffff",
-    surface   = "#f6f8fa",
-    border    = "#d0d7de",
-    text      = "#1f2328",
-    subtext   = "#57606a",
-    grid      = "#e4e8ec",
-    temp      = "#c0392b",
-    dew       = "#1565c0",
-    parcel    = "#f57f17",
-    dry_adi   = "#2e7d32",
-    moist_adi = "#00695c",
-    mix_line  = "#e65100",
-    cape_fill = "#ef9a9a",
-    cin_fill  = "#90caf9",
-    lcl_c     = "#f9a825",
-    lfc_c     = "#2e7d32",
-    el_c      = "#0277bd",
-    box_bg    = "#f0f2f5",
+    border    = "#cfcfcf",
+    text      = "#171717",
+    subtext   = "#5c5c5c",
+    grid      = "#d9d9d9",
+    temp      = "#d63d4a",
+    dew       = "#2674a8",
+    parcel    = "#d98e04",
+    dry_adi   = "#c9b8a6",
+    moist_adi = "#9dbfbb",
+    mix_line  = "#b9b4d3",
+    cape_fill = "#d63d4a",
+    cin_fill  = "#8fa3b8",
+    lcl_c     = "#d98e04",
+    lfc_c     = "#2f9e6e",
+    el_c      = "#7e57c2",
 )
 
 
@@ -311,35 +307,37 @@ def _draw_one(params: dict, date_str: str, C: dict, save_path: Path) -> None:
     for sp in ax.spines.values():
         sp.set_edgecolor(C["border"])
 
-    # 등압선
+    # 등압선, 등온선
+    ax.grid(False)
+    ax.grid(True, axis="x", color=C["grid"], linewidth=0.5)
     for pres in [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100]:
-        ax.axhline(pres, lw=0.6, color=C["grid"], zorder=0)
+        ax.axhline(pres, lw=0.5, color=C["grid"], zorder=0)
 
     # 건조 단열선, 습윤 단열선, 포화 혼합비선
     skew.plot_dry_adiabats(
-        colors=C["dry_adi"],   linewidth=0.8, linestyle="--", alpha=0.45)
+        colors=C["dry_adi"],   linewidth=0.5, linestyle="-", alpha=0.8)
     skew.plot_moist_adiabats(
-        colors=C["moist_adi"], linewidth=0.8, linestyle="-.", alpha=0.45)
+        colors=C["moist_adi"], linewidth=0.5, linestyle=(0, (6, 2)), alpha=0.8)
     skew.plot_mixing_lines(
-        colors=C["mix_line"],  linewidth=0.65, linestyle=":", alpha=0.50,
+        colors=C["mix_line"],  linewidth=0.5, linestyle=(0, (2, 2)), alpha=0.8,
         pressure=np.arange(100, 1051, 10) * units.hPa)
 
     # CAPE, CIN 영역 색칠
-    skew.shade_cape(p, t, prof, facecolor=C["cape_fill"], alpha=0.25)
-    skew.shade_cin (p, t, prof, facecolor=C["cin_fill"],  alpha=0.25)
+    skew.shade_cape(p, t, prof, facecolor=C["cape_fill"], alpha=0.18)
+    skew.shade_cin (p, t, prof, facecolor=C["cin_fill"],  alpha=0.13)
 
     # 기온, 이슬점, 공기덩어리
-    skew.plot(p, t,    C["temp"],   lw=2.2, label="Temp (T)",       zorder=4)
-    skew.plot(p, td,   C["dew"],    lw=2.2, linestyle="dashed",
+    skew.plot(p, t,    C["temp"],   lw=2.0, label="Temp (T)",       zorder=4)
+    skew.plot(p, td,   C["dew"],    lw=2.0, linestyle=(0, (4, 1)),
               label="Dew (Td)", zorder=4)
-    skew.plot(p, prof, C["parcel"], lw=1.6, linestyle=(0, (4, 3)),
+    skew.plot(p, prof, C["parcel"], lw=1.4, linestyle=(0, (4, 1)),
               label="Parcel", zorder=4)
 
     # 관측한 레벨에 점 찍기
     skew.plot(p, t,  C["temp"], linestyle="none",
-              marker="o", markersize=4.5, alpha=0.80, zorder=5)
+              marker="o", markersize=3, zorder=5)
     skew.plot(p, td, C["dew"],  linestyle="none",
-              marker="o", markersize=4.5, alpha=0.80, zorder=5)
+              marker="o", markersize=3, zorder=5)
 
     # LCL, LFC, EL 표시
     def _mark(pair, color, marker, label):
@@ -349,8 +347,8 @@ def _draw_one(params: dict, date_str: str, C: dict, save_path: Path) -> None:
         if np.isnan(pv.magnitude) or np.isnan(tv.magnitude):
             return
         skew.plot(pv, tv, linestyle="none",
-                  marker=marker, markersize=12, color=color,
-                  markeredgecolor=C["text"], markeredgewidth=1.1,
+                  marker=marker, markersize=7, color=color,
+                  markeredgecolor=C["bg"], markeredgewidth=0.8,
                   zorder=7, label=label)
 
     _mark(lcl, C["lcl_c"], "^", "LCL")
@@ -369,49 +367,48 @@ def _draw_one(params: dict, date_str: str, C: dict, save_path: Path) -> None:
     # 제목
     ax.set_title(
         f"Skew-T Log-P Diagram\n{date_str}",
-        color=C["text"], fontsize=13, fontweight="bold", pad=12,
+        color=C["text"], fontsize=13, fontweight="bold", pad=34,
         fontproperties=kfont(13, bold=True),
     )
 
-    # 왼쪽 아래 지수 표시
+    # 지수는 선을 가리지 않게 그래프 아래에 표시
     def _fmt(pair):
         if pair is None:
             return "N/A"
-        return f"{pair[0].to('hPa').magnitude:.0f} hPa  /  {pair[1].to('degC').magnitude:.1f} \u00b0C"
+        return f"{pair[0].to('hPa').magnitude:.0f} hPa / {pair[1].to('degC').magnitude:.1f} °C"
 
-    lines = [
-        f"CAPE  :  {cape:>8.1f}  J/kg",
-        f"CIN   :  {cin:>8.1f}  J/kg",
-        f"LCL   :  {_fmt(lcl)}",
-        f"LFC   :  {_fmt(lfc)}",
-        f"EL    :  {_fmt(el)}",
+    items = [
+        ("CAPE", f"{cape:.1f} J/kg"),
+        ("CIN",  f"{cin:.1f} J/kg"),
+        ("LCL",  _fmt(lcl)),
+        ("LFC",  _fmt(lfc)),
+        ("EL",   _fmt(el)),
     ]
     if params["pwat"] is not None:
-        lines.append(f"PWAT  :  {params['pwat'].to('mm').magnitude:>5.1f}  mm")
+        items.append(("PWAT", f"{params['pwat'].to('mm').magnitude:.1f} mm"))
     if params["shr06"] is not None:
-        lines.append(f"SHR06 :  {params['shr06']:>5.1f}  m/s")
+        items.append(("SHR06", f"{params['shr06']:.1f} m/s"))
     if params["srh"] is not None:
-        lines.append(f"SRH   :  {params['srh']:>6.1f}  m\u00b2/s\u00b2")
+        items.append(("SRH", f"{params['srh']:.1f} m²/s²"))
 
-    ax.text(
-        0.015, 0.015, "\n".join(lines),
-        transform=ax.transAxes, fontsize=8.5,
-        color=C["text"], va="bottom", fontfamily="monospace",
-        bbox=dict(facecolor=C["box_bg"], edgecolor=C["border"],
-                  alpha=0.92, pad=6, boxstyle="round,pad=0.5"),
-    )
+    # 한 줄에 4개씩
+    for i, (name, value) in enumerate(items):
+        x, y = 0.02 + 0.25 * (i % 4), -0.105 - 0.05 * (i // 4)
+        ax.text(x, y, name, transform=ax.transAxes,
+                color=C["subtext"], fontproperties=kfont(8))
+        ax.text(x, y - 0.02, value, transform=ax.transAxes,
+                color=C["text"], fontproperties=kfont(10))
 
-    # 범례 (같은 이름은 한 번만)
+    # 범례도 그래프 위쪽 바깥에 한 줄로 표시 (같은 이름은 한 번만)
     handles, labels = ax.get_legend_handles_labels()
     seen, h_out, l_out = set(), [], []
     for h, lb in zip(handles, labels):
         if lb.startswith("_") or lb in seen:
             continue
         seen.add(lb); h_out.append(h); l_out.append(lb)
-    ax.legend(h_out, l_out, loc="upper right", fontsize=8.5,
-              facecolor=C["box_bg"], edgecolor=C["border"],
-              labelcolor=C["text"], framealpha=0.92,
-              prop=kfont(8.5))
+    ax.legend(h_out, l_out, loc="lower center", bbox_to_anchor=(0.5, 1.0),
+              ncol=len(h_out), frameon=False, handlelength=2.6,
+              labelcolor=C["text"], prop=kfont(9))
 
     plt.tight_layout()
     plt.savefig(save_path, dpi=150, bbox_inches="tight",
