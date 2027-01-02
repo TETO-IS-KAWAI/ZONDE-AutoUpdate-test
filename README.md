@@ -34,9 +34,9 @@ docs/
 README 아래쪽의 `SKEWT_AUTO_START` ~ `SKEWT_AUTO_END` 사이는 스크립트가 매번 덮어씁니다.
 
 <!-- SKEWT_AUTO_START -->
-### 최신 단열선도 (2027년 01월 02일 06:42 KST)
+### 최신 단열선도 (2027년 01월 02일 20:26 KST)
 
-![CAPE](https://img.shields.io/badge/CAPE-6%20J%2Fkg-orange)  ![CIN](https://img.shields.io/badge/CIN--7%20J%2Fkg-blue)
+![CAPE](https://img.shields.io/badge/CAPE-33%20J%2Fkg-orange)  ![CIN](https://img.shields.io/badge/CIN--10%20J%2Fkg-blue)
 
 | 다크 | 라이트 |
 |------|--------|
